@@ -111,8 +111,11 @@ defmodule AeMdw.Db.Sync.Stats do
         ]
       end)
 
+    start_time = micro_blocks_start_time(micro_blocks, key_hash, time)
+
     {_last_time, total_time, total_txs} =
-      Enum.reduce(micro_blocks, {time, 0, 0}, fn micro_block, {last_time, time_acc, count_acc} ->
+      Enum.reduce(micro_blocks, {start_time, 0, 0}, fn micro_block,
+                                                       {last_time, time_acc, count_acc} ->
         header = :aec_blocks.to_header(micro_block)
         time = :aec_headers.time_in_msecs(header)
         count = length(:aec_blocks.txs(micro_block))
@@ -303,4 +306,14 @@ defmodule AeMdw.Db.Sync.Stats do
       Model.stat(index: key, payload: 0)
     )
   end
+
+  # a hyperchain key block closes its micro blocks, which follow the previous key block
+  defp micro_blocks_start_time([first_micro_block | _rest], key_hash, kb_time) do
+    case :aec_blocks.prev_hash(first_micro_block) do
+      ^key_hash -> kb_time
+      prev_hash -> Db.get_block_time(prev_hash)
+    end
+  end
+
+  defp micro_blocks_start_time([], _key_hash, kb_time), do: kb_time
 end

@@ -25,7 +25,7 @@ defmodule AeMdw.Stats do
   @type delta_stat() :: map()
   @type total_stat() :: map()
   @type cursor() :: binary() | nil
-  @type tps() :: non_neg_integer()
+  @type tps() :: number()
   @type statistic() :: map()
 
   @typep pubkey() :: Db.pubkey()
