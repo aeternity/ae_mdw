@@ -1,7 +1,8 @@
 defmodule AeMdw.Db.Sync.ObjectKeysTest do
   use ExUnit.Case, async: false
 
-  alias AeMdw.Collection
+  alias AeMdw.Database
+  alias AeMdw.Db.DbStore
   alias AeMdw.Db.Model
   alias AeMdw.Db.NullStore
   alias AeMdw.Db.MemStore
@@ -179,32 +180,24 @@ defmodule AeMdw.Db.Sync.ObjectKeysTest do
       assert 3 + 3 == ObjectKeys.count_contracts(state)
     end
 
-    test "count performs better than stream counting" do
-      # setup
-      TxnDbStore.transaction(fn store ->
-        Enum.reduce(1_001..11_001, State.new(store), fn i, acc ->
-          State.put(acc, Model.Origin, Model.origin(index: {:contract_create_tx, <<i::256>>, i}))
-        end)
-      end)
+    test "takes the persisted contracts from the total stats without scanning their origins" do
+      origins = [
+        {:contract_create_tx, <<21::256>>, 2_001},
+        {:contract_call_tx, <<22::256>>, 2_002}
+      ]
 
-      {time1, _val} =
-        :timer.tc(fn ->
-          State.new() |> Collection.stream(Model.Origin, nil) |> Enum.count()
-        end)
+      Enum.each(origins, &Database.dirty_write(Model.Origin, Model.origin(index: &1)))
+      on_exit(fn -> Enum.each(origins, &Database.dirty_delete(Model.Origin, &1)) end)
 
-      {time2, _val} =
-        :timer.tc(fn ->
-          ObjectKeys.count_contracts(State.new())
-        end)
+      assert 3 == ObjectKeys.count_contracts(State.new())
 
-      assert div(time1, time2) > 100
+      mem_state =
+        DbStore.new()
+        |> MemStore.new()
+        |> Store.put(Model.Origin, Model.origin(index: {:ga_attach_tx, <<23::256>>, 2_003}))
+        |> State.new()
 
-      # cleanup
-      TxnDbStore.transaction(fn store ->
-        Enum.reduce(1_001..11_001, State.new(store), fn i, acc ->
-          State.delete(acc, Model.Origin, {:contract_create_tx, <<i::256>>, i})
-        end)
-      end)
+      assert 3 + 1 == ObjectKeys.count_contracts(mem_state)
     end
   end
 
