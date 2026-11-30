@@ -89,7 +89,7 @@ defmodule AeMdw.Db.Sync.StatsTest do
     end
   end
 
-  describe "key_block_mutations/2" do
+  describe "key_block_mutations/6" do
     test "it returns a mutation with all the statistics changes" do
       time1 = 0
       time2 = 31_536_000_000
@@ -160,5 +160,86 @@ defmodule AeMdw.Db.Sync.StatsTest do
                ) == key_block1_mutations
       end
     end
+
+    test "on a hyperchain, it measures the TPS from the previous key block" do
+      prev_key_block = new_key_block(1, <<0::256>>, <<0::256>>, 1_000)
+      prev_kb_hash = block_hash(prev_key_block)
+      micro_block1 = new_micro_block(2, prev_kb_hash, prev_kb_hash, 1, 4_000)
+      micro_block2 = new_micro_block(2, block_hash(micro_block1), prev_kb_hash, 2, 7_000)
+      key_block = new_key_block(2, block_hash(micro_block2), prev_kb_hash, 10_000)
+
+      with_mocks([
+        {:aec_blocks, [:passthrough], [difficulty: fn _block -> 2 end]},
+        {:aec_db, [:passthrough],
+         [get_header: fn ^prev_kb_hash -> :aec_blocks.to_header(prev_key_block) end]}
+      ]) do
+        assert [%StatsMutation{tps: 0.5}, %StatisticsMutation{}] =
+                 Stats.key_block_mutations(2, key_block, [micro_block1, micro_block2], 1, 4, true)
+      end
+    end
+
+    test "it measures the TPS from its own key block, without reading the node" do
+      key_block = new_key_block(1, <<0::256>>, <<0::256>>, 1_000)
+      kb_hash = block_hash(key_block)
+      micro_block1 = new_micro_block(1, kb_hash, kb_hash, 1, 4_000)
+      micro_block2 = new_micro_block(1, block_hash(micro_block1), kb_hash, 2, 7_000)
+
+      with_mocks([
+        {:aec_blocks, [:passthrough], [difficulty: fn _block -> 2 end]},
+        {:aec_db, [:passthrough], [get_header: fn _hash -> :not_called end]}
+      ]) do
+        assert [%StatsMutation{tps: 0.5}, %StatisticsMutation{}] =
+                 Stats.key_block_mutations(1, key_block, [micro_block1, micro_block2], 1, 4, true)
+
+        assert_not_called(:aec_db.get_header(:_))
+      end
+    end
+  end
+
+  defp new_key_block(height, prev_hash, prev_key_hash, time) do
+    :aec_blocks.new_key(
+      height,
+      prev_hash,
+      prev_key_hash,
+      <<2::256>>,
+      2,
+      3,
+      time,
+      :default,
+      1,
+      <<3::256>>,
+      <<4::256>>
+    )
+  end
+
+  defp new_micro_block(height, prev_hash, prev_key_hash, txs_count, time) do
+    {:ok, aetx} =
+      :aec_spend_tx.new(%{
+        sender_id: :aeser_id.create(:account, <<1::256>>),
+        recipient_id: :aeser_id.create(:account, <<2::256>>),
+        amount: 1,
+        fee: 1,
+        nonce: 1,
+        payload: ""
+      })
+
+    txs = List.duplicate(:aetx_sign.new(aetx, []), txs_count)
+
+    :aec_blocks.new_micro(
+      height,
+      prev_hash,
+      prev_key_hash,
+      <<0::256>>,
+      <<0::256>>,
+      txs,
+      time,
+      :no_fraud,
+      6
+    )
+  end
+
+  defp block_hash(block) do
+    {:ok, hash} = block |> :aec_blocks.to_header() |> :aec_headers.hash_header()
+    hash
   end
 end
