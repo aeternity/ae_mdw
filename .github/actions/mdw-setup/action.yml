@@ -6,8 +6,8 @@ runs:
   steps:
     - uses: erlef/setup-beam@v1
       with:
-        otp-version: 26.2.4
-        elixir-version: 1.16.2
+        otp-version: 28.5.0.9
+        elixir-version: 1.19.7
         version-type: strict
 
     - name: Get Mdw dependencies

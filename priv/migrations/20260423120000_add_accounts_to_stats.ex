@@ -161,11 +161,11 @@ defmodule AeMdw.Migrations.AddAccountsToStats do
         accounts_count = delta_accounts + count_acc
 
         # Records on disk may still be in the old 15-element format (no `accounts`
-        # field). Tuple.append adds `accounts` at position 16 (the last field).
+        # field). Tuple.insert_at adds `accounts` at position 16 (the last field).
         # Already-migrated records have 16 elements and can be updated normally.
         new_total_stat =
           if tuple_size(record) == 15 do
-            Tuple.append(record, accounts_count)
+            Tuple.insert_at(record, 15, accounts_count)
           else
             Model.total_stat(record, accounts: accounts_count)
           end

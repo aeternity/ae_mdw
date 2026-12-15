@@ -139,17 +139,17 @@ defmodule AeMdw.Sync.Server do
   end
 
   def handle_event(:cast, {:new_height, chain_height, chain_hash}, :waiting, state_data) do
-    {:keep_state, %__MODULE__{state_data | chain_height: chain_height, chain_hash: chain_hash},
+    {:keep_state, %{state_data | chain_height: chain_height, chain_hash: chain_hash},
      @internal_check_sync}
   end
 
   def handle_event(:cast, {:new_height, chain_height, chain_hash}, _state, state_data) do
-    {:keep_state, %__MODULE__{state_data | chain_height: chain_height, chain_hash: chain_hash},
+    {:keep_state, %{state_data | chain_height: chain_height, chain_hash: chain_hash},
      @internal_check_sync}
   end
 
   def handle_event(:cast, :rollback, _state, state_data),
-    do: {:keep_state, %__MODULE__{state_data | rollback?: true}, @internal_check_sync}
+    do: {:keep_state, %{state_data | rollback?: true}, @internal_check_sync}
 
   def handle_event(
         :internal,
@@ -217,7 +217,7 @@ defmodule AeMdw.Sync.Server do
   def handle_event(:internal, :check_sync, _state, _data), do: :keep_state_and_data
 
   def handle_event(:info, {ref, new_db_state}, {:syncing_db, ref}, state_data) do
-    new_state_data = %__MODULE__{
+    new_state_data = %{
       state_data
       | mem_hash: State.height(new_db_state),
         db_state: new_db_state,
@@ -230,13 +230,13 @@ defmodule AeMdw.Sync.Server do
   end
 
   def handle_event(:info, {ref, mem_hash}, {:syncing_mem, ref}, state_data) do
-    new_state_data = %__MODULE__{state_data | mem_hash: mem_hash, restarts: 0}
+    new_state_data = %{state_data | mem_hash: mem_hash, restarts: 0}
     {:next_state, :idle, new_state_data, @internal_check_sync}
   end
 
   def handle_event(:cast, :restart_sync, :stopped, state_data) do
     Log.info("Node sync restarted - Resuming sync after stop")
-    {:next_state, :idle, %__MODULE__{state_data | restarts: 0}, @internal_check_sync}
+    {:next_state, :idle, %{state_data | restarts: 0}, @internal_check_sync}
   end
 
   def handle_event(:info, {:DOWN, _ref, :process, _pid, :normal}, _state, _state_data),
