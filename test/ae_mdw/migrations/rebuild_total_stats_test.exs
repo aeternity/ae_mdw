@@ -249,7 +249,8 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
     setup do
       preset_pks = for _i <- 1..3, do: :crypto.strong_rand_bytes(32)
 
-      Database.dirty_write(Model.KeyBlockTime, Model.key_block_time(index: 1, height: 0))
+      Database.dirty_write(Model.KeyBlockTime, Model.key_block_time(index: 0, height: 0))
+      Database.dirty_write(Model.KeyBlockTime, Model.key_block_time(index: 1_000, height: 1))
 
       Enum.each(preset_pks, fn pk ->
         Database.dirty_write(
@@ -259,14 +260,15 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
       end)
 
       on_exit(fn ->
-        Database.dirty_delete(Model.KeyBlockTime, 1)
+        Database.dirty_delete(Model.KeyBlockTime, 0)
+        Database.dirty_delete(Model.KeyBlockTime, 1_000)
         Enum.each(preset_pks, &Database.dirty_delete(Model.AccountCreation, &1))
       end)
 
       presets =
         Model.AccountCreation
         |> RocksDbCF.stream(direction: :forward)
-        |> Enum.count(fn Model.account_creation(creation_time: time) -> time < 1 end)
+        |> Enum.count(fn Model.account_creation(creation_time: time) -> time < 1_000 end)
 
       %{presets: presets}
     end
@@ -282,6 +284,10 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
       })
 
       write_delta_accounts(@height + 2, presets)
+
+      # generation 0 already holds them
+      Database.dirty_write(Model.DeltaStat, Model.delta_stat(index: 0, accounts: presets))
+      on_exit(fn -> Database.dirty_delete(Model.DeltaStat, 0) end)
 
       assert {:ok, _count} = RebuildTotalStats.run(State.new(), false)
 

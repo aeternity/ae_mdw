@@ -103,9 +103,10 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
 
   # {:counted_at, height, count} | {:never, count} | nil
   defp preset_accounts(state) do
-    case RocksDbCF.stream_keys(Model.KeyBlockTime, :forward, nil) |> Enum.take(1) do
-      [] -> nil
-      [first_time] -> preset_accounts(state, first_time)
+    # the genesis key block has time 0, as the presets
+    case Model.KeyBlockTime |> RocksDbCF.stream_keys(:forward, nil) |> Enum.take(2) do
+      [_genesis_time, first_time] -> preset_accounts(state, first_time)
+      _no_mined_blocks -> nil
     end
   end
 
@@ -115,11 +116,12 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
       |> RocksDbCF.stream(direction: :forward)
       |> Enum.count(fn Model.account_creation(creation_time: time) -> time < first_time end)
 
+    # generation 0 may already hold them
     counted_at =
       Model.DeltaStat
       |> RocksDbCF.stream(direction: :forward)
       |> Enum.flat_map(fn Model.delta_stat(index: height, accounts: accounts) ->
-        if accounts >= presets, do: [height], else: []
+        if height > 0 and accounts >= presets, do: [height], else: []
       end)
 
     cond do
