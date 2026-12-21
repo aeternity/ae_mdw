@@ -1,0 +1,254 @@
+defmodule AeMdw.Migrations.RebuildTotalStats do
+  @moduledoc """
+  Rebuilds the totals of the total stats that AddRomaAccountBalancesToTotalSupply
+  zeroed up to the height where it ran, by rewriting each of them with only its
+  total supply.
+
+  As in StatsMutation, the total stat at a height holds the delta stats of the
+  heights below it, which gives the rewards, contracts, locked and burned amounts and
+  open channels. The names, oracles and auctions in progress are replayed from the
+  periods in which each was active. The accounts and total supply were already
+  complete, so they're left as they are.
+
+  Runs before syncing starts, so no generation adds a total stat meanwhile. A rerun
+  finds the same totals.
+  """
+
+  alias AeMdw.Db.Model
+  alias AeMdw.Db.RocksDbCF
+  alias AeMdw.Db.State
+  alias AeMdw.Db.WriteMutation
+
+  require Model
+
+  @chunk_size 5_000
+
+  @zero_sums %{
+    block_reward: 0,
+    dev_reward: 0,
+    contracts: 0,
+    locked_in_auctions: 0,
+    burned_in_auctions: 0,
+    locked_in_channels: 0,
+    open_channels: 0,
+    active_names: 0,
+    inactive_names: 0,
+    active_oracles: 0,
+    inactive_oracles: 0,
+    active_auctions: 0
+  }
+
+  @spec run(State.t(), boolean()) :: {:ok, non_neg_integer()}
+  def run(state, _from_start?) do
+    deltas = delta_stat_changes()
+
+    events =
+      state
+      |> count_events()
+      |> Enum.group_by(fn {height, _key, _delta} -> height end, fn {_height, key, delta} ->
+        {key, delta}
+      end)
+
+    change_heights = (Map.keys(deltas) ++ Map.keys(events)) |> Enum.uniq() |> Enum.sort()
+
+    Model.TotalStat
+    |> RocksDbCF.stream(direction: :forward)
+    |> Stream.transform({change_heights, @zero_sums}, fn total_stat, {change_heights, sums} ->
+      height = Model.total_stat(total_stat, :index)
+      {below, change_heights} = Enum.split_while(change_heights, &(&1 < height))
+
+      sums =
+        Enum.reduce(below, sums, fn below_height, sums ->
+          sums
+          |> add_delta(deltas, below_height)
+          |> add_events(events, below_height)
+        end)
+
+      rebuilt =
+        Model.total_stat(total_stat,
+          block_reward: sums.block_reward,
+          dev_reward: sums.dev_reward,
+          contracts: sums.contracts,
+          locked_in_auctions: sums.locked_in_auctions,
+          burned_in_auctions: sums.burned_in_auctions,
+          locked_in_channels: sums.locked_in_channels,
+          open_channels: sums.open_channels,
+          active_names: sums.active_names,
+          inactive_names: sums.inactive_names,
+          active_oracles: sums.active_oracles,
+          inactive_oracles: sums.inactive_oracles,
+          active_auctions: sums.active_auctions
+        )
+
+      writes = if rebuilt == total_stat, do: [], else: [rebuilt]
+
+      {writes, {change_heights, sums}}
+    end)
+    |> Stream.map(&WriteMutation.new(Model.TotalStat, &1))
+    |> Stream.chunk_every(@chunk_size)
+    |> Enum.reduce(0, fn mutations, count ->
+      _state = State.commit_db(state, mutations)
+
+      count + length(mutations)
+    end)
+    |> then(&{:ok, &1})
+  end
+
+  defp delta_stat_changes do
+    Model.DeltaStat
+    |> RocksDbCF.stream(direction: :forward)
+    |> Map.new(fn Model.delta_stat(
+                    index: height,
+                    block_reward: block_reward,
+                    dev_reward: dev_reward,
+                    contracts_created: contracts_created,
+                    locked_in_auctions: locked_in_auctions,
+                    burned_in_auctions: burned_in_auctions,
+                    locked_in_channels: locked_in_channels,
+                    channels_opened: channels_opened,
+                    channels_closed: channels_closed
+                  ) ->
+      {height,
+       %{
+         block_reward: block_reward,
+         dev_reward: dev_reward,
+         contracts: contracts_created,
+         locked_in_auctions: locked_in_auctions,
+         burned_in_auctions: burned_in_auctions,
+         locked_in_channels: locked_in_channels,
+         open_channels: channels_opened - channels_closed
+       }}
+    end)
+  end
+
+  defp add_delta(sums, deltas, height) do
+    deltas
+    |> Map.get(height, %{})
+    |> Enum.reduce(sums, fn {key, delta}, sums -> Map.update!(sums, key, &(&1 + delta)) end)
+  end
+
+  defp add_events(sums, events, height) do
+    events
+    |> Map.get(height, [])
+    |> Enum.reduce(sums, fn {key, delta}, sums -> Map.update!(sums, key, &(&1 + delta)) end)
+  end
+
+  # {height, count key, delta} of the generation that changes each count
+  defp count_events(state),
+    do: name_events() ++ oracle_events() ++ auction_events(state)
+
+  defp name_events do
+    previous =
+      Model.PreviousName
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.map(fn Model.previous_name(index: {plain_name, _active}, name: name) ->
+        {plain_name, name_period(name, true)}
+      end)
+
+    inactive =
+      Model.InactiveName
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.map(fn Model.name(index: plain_name) = name ->
+        {plain_name, name_period(name, true)}
+      end)
+
+    active =
+      Model.ActiveName
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.map(fn Model.name(index: plain_name) = name ->
+        {plain_name, name_period(name, false)}
+      end)
+
+    (previous ++ inactive ++ active)
+    |> Enum.group_by(fn {plain_name, _period} -> plain_name end, fn {_plain_name, period} ->
+      period
+    end)
+    |> Enum.flat_map(fn {_plain_name, periods} ->
+      lifecycle_events(periods, :active_names, :inactive_names)
+    end)
+  end
+
+  defp name_period(Model.name(active: active, expire: expire, revoke: revoke), ended?) do
+    case {ended?, revoke} do
+      {false, _revoke} -> {active, nil}
+      {true, {{revoke_height, _mbi}, _txi}} -> {active, revoke_height}
+      {true, nil} -> {active, expire}
+    end
+  end
+
+  defp oracle_events do
+    active =
+      Model.ActiveOracle
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.flat_map(&oracle_lifecycle_events(&1, false))
+
+    inactive =
+      Model.InactiveOracle
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.flat_map(&oracle_lifecycle_events(&1, true))
+
+    active ++ inactive
+  end
+
+  # the previous records of an oracle registered again after it expired
+  defp oracle_lifecycle_events(oracle, ended?) do
+    [{active, expire} | previous_periods] =
+      oracle
+      |> Stream.unfold(fn
+        nil ->
+          nil
+
+        Model.oracle(active: active, expire: expire, previous: previous) ->
+          {{active, expire}, previous}
+      end)
+      |> Enum.to_list()
+
+    current_period = {active, if(ended?, do: expire)}
+
+    lifecycle_events([current_period | previous_periods], :active_oracles, :inactive_oracles)
+  end
+
+  # periods are {first height, last height | nil while in progress}; a later period takes the
+  # entity back from inactive
+  defp lifecycle_events(periods, active_key, inactive_key) do
+    periods
+    |> Enum.sort()
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {{from, until}, index} ->
+      started = [{from, active_key, 1}]
+      restarted = if index > 0, do: [{from, inactive_key, -1}], else: []
+      ended = if until, do: [{until, active_key, -1}, {until, inactive_key, 1}], else: []
+
+      started ++ restarted ++ ended
+    end)
+  end
+
+  # auctions run from the first bid until the name activates
+  defp auction_events(state) do
+    closed =
+      Model.NameClaim
+      |> RocksDbCF.stream_keys(:forward, nil)
+      |> Stream.chunk_by(fn {plain_name, active, _txi_idx} -> {plain_name, active} end)
+      |> Enum.flat_map(fn [{_plain_name, active, _txi_idx} | _claims] = claims ->
+        first_txi =
+          claims |> Enum.map(fn {_plain_name, _active, {txi, _idx}} -> txi end) |> Enum.min()
+
+        case State.get(state, Model.Tx, first_txi) do
+          {:ok, Model.tx(block_index: {start_height, _mbi})} when start_height < active ->
+            [{start_height, :active_auctions, 1}, {active, :active_auctions, -1}]
+
+          _not_an_auction ->
+            []
+        end
+      end)
+
+    open =
+      Model.AuctionBid
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.map(fn Model.auction_bid(start_height: start_height) ->
+        {start_height, :active_auctions, 1}
+      end)
+
+    closed ++ open
+  end
+end
