@@ -35,10 +35,16 @@ defmodule Mix.Tasks.MigrateDb do
 
     :ok = Code.put_compiler_option(:ignore_module_conflict, true)
 
-    applied_count =
-      list_new_migrations()
-      |> Enum.map(&apply_migration!(&1, from_startup?))
-      |> length()
+    new_migrations = list_new_migrations()
+
+    # one migration at a time: an async one is awaited before the next starts
+    _last_async =
+      Enum.reduce(new_migrations, nil, fn migration, async_pid ->
+        await_async(async_pid)
+        apply_migration!(migration, from_startup?)
+      end)
+
+    applied_count = length(new_migrations)
 
     :ok = Code.put_compiler_option(:ignore_module_conflict, false)
 
@@ -67,7 +73,7 @@ defmodule Mix.Tasks.MigrateDb do
     |> Enum.sort_by(fn {version, _path} -> version end)
   end
 
-  @spec apply_migration!({integer(), String.t()}, boolean()) :: :ok
+  @spec apply_migration!({integer(), String.t()}, boolean()) :: pid() | nil
   defp apply_migration!({version, path}, from_startup?) do
     {module, _bytecode} =
       path
@@ -85,12 +91,13 @@ defmodule Mix.Tasks.MigrateDb do
         Log.info("total #{total_count} in #{duration} seconds")
         write_migration_record(version)
         Log.info("applied version #{version}")
+        nil
 
       {:async, async_migrations} ->
         # Run migration in a supervised task so syncing can proceed concurrently.
         # The version record is written only after all tasks complete; a crash
         # leaves the version unrecorded and the migration re-runs on next boot.
-        {:ok, _pid} =
+        {:ok, pid} =
           Server.task_supervisor()
           |> Task.Supervisor.start_child(fn ->
             Enum.each(async_migrations, & &1.())
@@ -101,9 +108,20 @@ defmodule Mix.Tasks.MigrateDb do
         count = length(async_migrations)
         duration = DateTime.diff(DateTime.utc_now(), begin)
         Log.info("total #{count} async tasks started in #{duration} seconds")
+        pid
     end
+  end
 
-    :ok
+  defp await_async(nil), do: :ok
+
+  defp await_async(pid) do
+    ref = Process.monitor(pid)
+
+    if Process.alive?(pid), do: Log.info("waiting for the async migration before the next one")
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+    end
   end
 
   defp write_migration_record(version) do
