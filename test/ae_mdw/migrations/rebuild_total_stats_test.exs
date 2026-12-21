@@ -3,6 +3,7 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
 
   alias AeMdw.Database
   alias AeMdw.Db.Model
+  alias AeMdw.Db.RocksDbCF
   alias AeMdw.Db.State
   alias AeMdw.Migrations.RebuildTotalStats
 
@@ -242,6 +243,105 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
 
     assert {:ok, 0} = RebuildTotalStats.run(State.new(), false)
     assert expected == Enum.map(@totals, &stored_total/1)
+  end
+
+  describe "preset accounts" do
+    setup do
+      preset_pks = for _i <- 1..3, do: :crypto.strong_rand_bytes(32)
+
+      Database.dirty_write(Model.KeyBlockTime, Model.key_block_time(index: 1, height: 0))
+
+      Enum.each(preset_pks, fn pk ->
+        Database.dirty_write(
+          Model.AccountCreation,
+          Model.account_creation(index: pk, creation_time: 0)
+        )
+      end)
+
+      on_exit(fn ->
+        Database.dirty_delete(Model.KeyBlockTime, 1)
+        Enum.each(preset_pks, &Database.dirty_delete(Model.AccountCreation, &1))
+      end)
+
+      presets =
+        Model.AccountCreation
+        |> RocksDbCF.stream(direction: :forward)
+        |> Enum.count(fn Model.account_creation(creation_time: time) -> time < 1 end)
+
+      %{presets: presets}
+    end
+
+    test "counts them from the first height when a generation counted them", %{presets: presets} do
+      # the generation synced after they were imported counted them
+      write_accounts(%{
+        @height => 50,
+        (@height + 1) => 51,
+        (@height + 2) => 52,
+        (@height + 3) => 52 + presets,
+        (@height + 4) => 53 + presets
+      })
+
+      write_delta_accounts(@height + 2, presets)
+
+      assert {:ok, _count} = RebuildTotalStats.run(State.new(), false)
+
+      state = State.new()
+
+      for {height, accounts} <- [
+            {@height, 50 + presets},
+            {@height + 1, 51 + presets},
+            {@height + 2, 52 + presets},
+            {@height + 3, 52 + presets},
+            {@height + 4, 53 + presets}
+          ] do
+        assert accounts ==
+                 state |> State.fetch!(Model.TotalStat, height) |> Model.total_stat(:accounts)
+      end
+
+      assert 0 ==
+               state |> State.fetch!(Model.DeltaStat, @height + 2) |> Model.delta_stat(:accounts)
+
+      assert {:ok, 0} = RebuildTotalStats.run(State.new(), false)
+    end
+
+    test "counts them when no generation did", %{presets: presets} do
+      total = State.count_keys(State.new(), Model.AccountCreation)
+
+      write_accounts(%{
+        @height => 10,
+        (@height + 1) => 11,
+        (@height + 2) => 12,
+        (@height + 3) => 13,
+        (@height + 4) => total - presets
+      })
+
+      assert {:ok, _count} = RebuildTotalStats.run(State.new(), false)
+
+      state = State.new()
+
+      for {height, accounts} <- [
+            {@height, 10 + presets},
+            {@height + 3, 13 + presets},
+            {@height + 4, total}
+          ] do
+        assert accounts ==
+                 state |> State.fetch!(Model.TotalStat, height) |> Model.total_stat(:accounts)
+      end
+
+      assert {:ok, 0} = RebuildTotalStats.run(State.new(), false)
+    end
+  end
+
+  defp write_accounts(accounts_by_height) do
+    Enum.each(accounts_by_height, fn {height, accounts} ->
+      total_stat = State.fetch!(State.new(), Model.TotalStat, height)
+      Database.dirty_write(Model.TotalStat, Model.total_stat(total_stat, accounts: accounts))
+    end)
+  end
+
+  defp write_delta_accounts(height, accounts) do
+    delta_stat = State.fetch!(State.new(), Model.DeltaStat, height)
+    Database.dirty_write(Model.DeltaStat, Model.delta_stat(delta_stat, accounts: accounts))
   end
 
   defp stored_total({height, _supply, _accounts}),

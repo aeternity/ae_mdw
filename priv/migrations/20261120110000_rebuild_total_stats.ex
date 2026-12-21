@@ -7,8 +7,12 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
   As in StatsMutation, the total stat at a height holds the delta stats of the
   heights below it, which gives the rewards, contracts, locked and burned amounts and
   open channels. The names, oracles and auctions in progress are replayed from the
-  periods in which each was active. The accounts and total supply were already
-  complete, so they're left as they are.
+  periods in which each was active. The total supply was already complete.
+
+  The hardfork preset accounts, created before the first key block, were counted in
+  the delta stat of whichever generation was synced after they were imported, or
+  not at all, so the accounts differed per node. They're counted from the first
+  height instead. This is skipped when the stats don't show where they were counted.
 
   Runs before syncing starts, so no generation adds a total stat meanwhile. A rerun
   finds the same totals.
@@ -50,6 +54,7 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
       end)
 
     change_heights = (Map.keys(deltas) ++ Map.keys(events)) |> Enum.uniq() |> Enum.sort()
+    preset_accounts = preset_accounts(state)
 
     Model.TotalStat
     |> RocksDbCF.stream(direction: :forward)
@@ -77,7 +82,9 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
           inactive_names: sums.inactive_names,
           active_oracles: sums.active_oracles,
           inactive_oracles: sums.inactive_oracles,
-          active_auctions: sums.active_auctions
+          active_auctions: sums.active_auctions,
+          accounts:
+            Model.total_stat(total_stat, :accounts) + preset_accounts_at(preset_accounts, height)
         )
 
       writes = if rebuilt == total_stat, do: [], else: [rebuilt]
@@ -91,8 +98,72 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
 
       count + length(mutations)
     end)
-    |> then(&{:ok, &1})
+    |> then(&{:ok, &1 + uncount_presets_delta(state, preset_accounts)})
   end
+
+  # {:counted_at, height, count} | {:never, count} | nil
+  defp preset_accounts(state) do
+    case RocksDbCF.stream_keys(Model.KeyBlockTime, :forward, nil) |> Enum.take(1) do
+      [] -> nil
+      [first_time] -> preset_accounts(state, first_time)
+    end
+  end
+
+  defp preset_accounts(state, first_time) do
+    presets =
+      Model.AccountCreation
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.count(fn Model.account_creation(creation_time: time) -> time < first_time end)
+
+    counted_at =
+      Model.DeltaStat
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.flat_map(fn Model.delta_stat(index: height, accounts: accounts) ->
+        if accounts >= presets, do: [height], else: []
+      end)
+
+    cond do
+      presets == 0 -> nil
+      match?([_height], counted_at) -> {:counted_at, hd(counted_at), presets}
+      counted_at == [] and missing_from_total?(state, presets) -> {:never, presets}
+      true -> nil
+    end
+  end
+
+  defp missing_from_total?(state, presets) do
+    with {:ok, last_height} <- State.prev(state, Model.TotalStat, nil) do
+      Model.total_stat(accounts: counted) = State.fetch!(state, Model.TotalStat, last_height)
+
+      counted + presets == State.count_keys(state, Model.AccountCreation)
+    else
+      :none -> false
+    end
+  end
+
+  # the totals below the height that counted them lack the presets
+  defp preset_accounts_at({:counted_at, counted_height, presets}, height)
+       when height >= 1 and height <= counted_height,
+       do: presets
+
+  defp preset_accounts_at({:never, presets}, height) when height >= 1, do: presets
+  defp preset_accounts_at(_preset_accounts, _height), do: 0
+
+  defp uncount_presets_delta(state, {:counted_at, height, presets}) do
+    delta_stat = State.fetch!(state, Model.DeltaStat, height)
+    accounts = Model.delta_stat(delta_stat, :accounts)
+
+    _state =
+      State.commit_db(state, [
+        WriteMutation.new(
+          Model.DeltaStat,
+          Model.delta_stat(delta_stat, accounts: accounts - presets)
+        )
+      ])
+
+    1
+  end
+
+  defp uncount_presets_delta(_state, _preset_accounts), do: 0
 
   defp delta_stat_changes do
     Model.DeltaStat
