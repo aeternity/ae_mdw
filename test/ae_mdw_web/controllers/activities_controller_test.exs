@@ -2937,4 +2937,58 @@ defmodule AeMdwWeb.ActivitiesControllerTest do
       end
     end
   end
+
+  describe "account_counters" do
+    test "it counts what the account has", %{conn: conn} do
+      account_pk = TS.address(0)
+      account = Enc.encode(:account_pubkey, account_pk)
+      other_pk = TS.address(1)
+
+      blocks_store =
+        Enum.reduce(0..10, empty_store(), fn height, store ->
+          Store.put(
+            store,
+            Model.Block,
+            Model.block(index: {height, -1}, tx_index: 0, hash: TS.key_block_hash(0))
+          )
+        end)
+
+      store =
+        blocks_store
+        |> Store.put(Model.Tx, Model.tx(index: 0, block_index: {10, 0}, id: "hash0"))
+        |> Store.put(Model.Tx, Model.tx(index: 1, block_index: {10, 0}, id: "hash1"))
+        |> Store.put(Model.Field, Model.field(index: {:spend_tx, 1, account_pk, 0}))
+        |> Store.put(Model.Field, Model.field(index: {:spend_tx, 2, account_pk, 1}))
+        |> Store.put(Model.Field, Model.field(index: {:spend_tx, 2, other_pk, 0}))
+        |> Store.put(
+          Model.AccountNamesCount,
+          Model.account_names_count(index: account_pk, count: 3)
+        )
+        |> Store.put(
+          Model.ActivitiesCount,
+          Model.activities_count(index: account_pk, count: 40, height: 9)
+        )
+
+      assert %{
+               "transactions" => 0,
+               "activities" => 42,
+               "aex9_tokens" => 0,
+               "aex141_tokens" => 0,
+               "tokens" => 0,
+               "active_names" => 3
+             } ==
+               conn
+               |> with_store(store)
+               |> get("/v3/accounts/#{account}/counters")
+               |> json_response(200)
+    end
+
+    test "it returns an error for an invalid account", %{conn: conn} do
+      assert %{"error" => _error} =
+               conn
+               |> with_store(empty_store())
+               |> get("/v3/accounts/invalid/counters")
+               |> json_response(400)
+    end
+  end
 end

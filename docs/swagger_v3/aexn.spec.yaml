@@ -226,6 +226,9 @@ schemas:
       holders:
         description: Count of accounts having balance (nil when contract is not complaint)
         type: integer
+      logs_count:
+        description: Count of the contract logs (events)
+        type: integer
       name:
         description: Name of AEX9 token
         type: string

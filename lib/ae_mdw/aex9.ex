@@ -270,6 +270,20 @@ defmodule AeMdw.Aex9 do
     end
   end
 
+  @doc """
+  The number of AEX9 tokens listed by `fetch_account_balances/4` for the account.
+  """
+  @spec count_account_balances(State.t(), pubkey()) :: non_neg_integer()
+  def count_account_balances(state, account_pk) do
+    scope = {{account_pk, <<>>}, {account_pk, Util.max_256bit_bin()}}
+
+    state
+    |> Collection.stream(Model.Aex9AccountPresence, :forward, scope, nil)
+    |> Enum.count(fn {_account_pk, contract_pk} ->
+      not State.exists?(state, Model.AexnInvalidContract, {:aex9, contract_pk})
+    end)
+  end
+
   # The dry-runs run concurrently. Their results are matched here, in the
   # caller, so a failed one raises here, not in a linked task.
   defp render_account_balances(state, type_height_hash, keys) do

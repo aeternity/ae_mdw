@@ -16,6 +16,7 @@ defmodule AeMdw.Application do
   alias AeMdw.EtsCache
   alias AeMdw.MinerStats.Folder, as: MinerStatsFolder
   alias AeMdw.Miners
+  alias AeMdw.Sync.ActivitiesCounter
   alias AeMdw.Sync.Hyperchain
   alias AeMdw.Sync.Watcher
   alias AeMdwWeb.Websocket.BroadcasterCache
@@ -147,6 +148,8 @@ defmodule AeMdw.Application do
         SyncServer.start_sync()
         Watcher.start_sync()
       end)
+
+      {:ok, _pid} = Supervisor.start_child(AeMdw.Sync.Supervisor, ActivitiesCounter)
 
       if not Hyperchain.hyperchain?() do
         {:ok, _pid} = Supervisor.start_child(AeMdw.Sync.Supervisor, MinerStatsFolder)

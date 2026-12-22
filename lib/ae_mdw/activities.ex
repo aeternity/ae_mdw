@@ -100,142 +100,165 @@ defmodule AeMdw.Activities do
     with {:ok, account_pk} <- Validate.id(account),
          {:ok, cursor} <- deserialize_cursor(cursor),
          {:ok, filters} <- Util.convert_params(query, &convert_param/1) do
-      {gen_scope, txi_scope} = deserialize_scope(state, scope)
-
       {prev_cursor, activities_locators_data, next_cursor} =
-        fn direction ->
-          {gen_cursor, txi_cursor, local_idx_cursor} =
-            case cursor do
-              {height, txi, local_idx} -> {height, txi, local_idx}
-              nil -> {nil, nil, nil}
-            end
-
-          txi_idx_cursor = if txi_cursor, do: {txi_cursor, local_idx_cursor}, else: nil
-
-          ownership_only? = Map.get(filters, :ownership_only?, false)
-          stream_types = Map.get(filters, :stream_types)
-
-          gens_stream =
-            %{
-              :int_transfers => fn ->
-                build_gens_int_transfers_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  gen_scope,
-                  gen_cursor,
-                  ownership_only?
-                )
-              end
-            }
-            |> build_streams(stream_types)
-            |> Collection.merge(direction)
-            |> Stream.chunk_by(fn {gen, _data} -> gen end)
-            |> build_gens_stream(state)
-
-          txi_stream =
-            %{
-              :transactions => fn ->
-                build_txs_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  txi_scope,
-                  txi_cursor,
-                  ownership_only?
-                )
-              end,
-              :int_calls => fn ->
-                build_int_contract_calls_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  txi_scope,
-                  txi_idx_cursor
-                )
-              end,
-              :ext_calls => fn ->
-                build_ext_contract_calls_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  txi_scope,
-                  txi_idx_cursor,
-                  ownership_only?
-                )
-              end,
-              :aex9 => fn ->
-                build_aexn_transfers_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  :aex9,
-                  txi_scope,
-                  txi_cursor,
-                  ownership_only?
-                )
-              end,
-              :aex141 => fn ->
-                build_aexn_transfers_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  :aex141,
-                  txi_scope,
-                  txi_cursor,
-                  ownership_only?
-                )
-              end,
-              :int_transfers => fn ->
-                build_txs_int_transfers_stream(
-                  state,
-                  direction,
-                  account_pk,
-                  gen_scope,
-                  gen_cursor,
-                  ownership_only?
-                )
-              end,
-              :claims => fn ->
-                build_name_claims_stream(state, direction, account_pk, txi_scope, txi_cursor)
-              end,
-              :swaps => fn ->
-                build_swaps_stream(state, direction, account_pk, txi_scope, txi_cursor)
-              end
-            }
-            |> build_streams(stream_types)
-            |> Collection.merge(direction)
-            |> Stream.chunk_by(fn {txi, _data} -> txi end)
-            |> build_txi_stream(state)
-
-          stream =
-            [gens_stream, txi_stream]
-            |> Collection.merge(direction)
-            |> Stream.chunk_by(fn {{height, txi, _block_type}, _data} -> {height, txi} end)
-            |> build_combined_stream(direction)
-
-          if local_idx_cursor do
-            Stream.drop_while(stream, fn
-              {{^gen_cursor, txi, local_idx, _block_type}, _data}
-              when direction == :forward and
-                     {gen_cursor, txi, local_idx} < {gen_cursor, txi_cursor, local_idx_cursor}
-              when direction == :backward and
-                     {gen_cursor, txi, local_idx} > {gen_cursor, txi_cursor, local_idx_cursor} ->
-                true
-
-              {_index, _data} ->
-                false
-            end)
-          else
-            stream
-          end
-        end
+        state
+        |> activities_stream(account_pk, filters, scope, cursor)
         |> Collection.paginate(pagination, & &1, &serialize_cursor/1)
 
       events = render_activities(state, account_pk, activities_locators_data)
 
       {:ok, {prev_cursor, events, next_cursor}}
     end
+  end
+
+  @doc """
+  The stream of all the activities of an account in the given direction, as paginated by
+  `fetch_account_activities/6`, without rendering them.
+  """
+  @spec activities_stream(state(), Db.pubkey(), map(), scope(), tuple() | nil) ::
+          (Collection.direction() -> Enumerable.t())
+  def activities_stream(state, account_pk, filters, scope, cursor) do
+    {gen_scope, txi_scope} = deserialize_scope(state, scope)
+
+    fn direction ->
+      {gen_cursor, txi_cursor, local_idx_cursor} =
+        case cursor do
+          {height, txi, local_idx} -> {height, txi, local_idx}
+          nil -> {nil, nil, nil}
+        end
+
+      txi_idx_cursor = if txi_cursor, do: {txi_cursor, local_idx_cursor}, else: nil
+
+      ownership_only? = Map.get(filters, :ownership_only?, false)
+      stream_types = Map.get(filters, :stream_types)
+
+      gens_stream =
+        %{
+          :int_transfers => fn ->
+            build_gens_int_transfers_stream(
+              state,
+              direction,
+              account_pk,
+              gen_scope,
+              gen_cursor,
+              ownership_only?
+            )
+          end
+        }
+        |> build_streams(stream_types)
+        |> Collection.merge(direction)
+        |> Stream.chunk_by(fn {gen, _data} -> gen end)
+        |> build_gens_stream(state)
+
+      txi_stream =
+        %{
+          :transactions => fn ->
+            build_txs_stream(
+              state,
+              direction,
+              account_pk,
+              txi_scope,
+              txi_cursor,
+              ownership_only?
+            )
+          end,
+          :int_calls => fn ->
+            build_int_contract_calls_stream(
+              state,
+              direction,
+              account_pk,
+              txi_scope,
+              txi_idx_cursor
+            )
+          end,
+          :ext_calls => fn ->
+            build_ext_contract_calls_stream(
+              state,
+              direction,
+              account_pk,
+              txi_scope,
+              txi_idx_cursor,
+              ownership_only?
+            )
+          end,
+          :aex9 => fn ->
+            build_aexn_transfers_stream(
+              state,
+              direction,
+              account_pk,
+              :aex9,
+              txi_scope,
+              txi_cursor,
+              ownership_only?
+            )
+          end,
+          :aex141 => fn ->
+            build_aexn_transfers_stream(
+              state,
+              direction,
+              account_pk,
+              :aex141,
+              txi_scope,
+              txi_cursor,
+              ownership_only?
+            )
+          end,
+          :int_transfers => fn ->
+            build_txs_int_transfers_stream(
+              state,
+              direction,
+              account_pk,
+              gen_scope,
+              gen_cursor,
+              ownership_only?
+            )
+          end,
+          :claims => fn ->
+            build_name_claims_stream(state, direction, account_pk, txi_scope, txi_cursor)
+          end,
+          :swaps => fn ->
+            build_swaps_stream(state, direction, account_pk, txi_scope, txi_cursor)
+          end
+        }
+        |> build_streams(stream_types)
+        |> Collection.merge(direction)
+        |> Stream.chunk_by(fn {txi, _data} -> txi end)
+        |> build_txi_stream(state)
+
+      stream =
+        [gens_stream, txi_stream]
+        |> Collection.merge(direction)
+        |> Stream.chunk_by(fn {{height, txi, _block_type}, _data} -> {height, txi} end)
+        |> build_combined_stream(direction)
+
+      if local_idx_cursor do
+        Stream.drop_while(stream, fn
+          {{^gen_cursor, txi, local_idx, _block_type}, _data}
+          when direction == :forward and
+                 {gen_cursor, txi, local_idx} < {gen_cursor, txi_cursor, local_idx_cursor}
+          when direction == :backward and
+                 {gen_cursor, txi, local_idx} > {gen_cursor, txi_cursor, local_idx_cursor} ->
+            true
+
+          {_index, _data} ->
+            false
+        end)
+      else
+        stream
+      end
+    end
+  end
+
+  @doc """
+  The number of activities of an account, which is the length of all the pages of
+  `fetch_account_activities/6` for the scope.
+  """
+  @spec count_activities(state(), Db.pubkey(), scope()) :: non_neg_integer()
+  def count_activities(state, account_pk, scope) do
+    state
+    |> activities_stream(account_pk, %{}, scope, nil)
+    |> then(& &1.(:forward))
+    |> Enum.count()
   end
 
   defp build_streams(stream_builders, nil),
