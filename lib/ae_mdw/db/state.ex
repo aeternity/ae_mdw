@@ -257,7 +257,7 @@ defmodule AeMdw.Db.State do
   def get_stat(%__MODULE__{stats: stats}, name, default), do: Map.get(stats, name, default)
 
   @spec clear_stats(t()) :: t()
-  def clear_stats(state), do: %__MODULE__{state | stats: %{}}
+  def clear_stats(state), do: %{state | stats: %{}}
 
   @spec clear_stat(t(), stat_name()) :: t()
   def clear_stat(%__MODULE__{stats: stats} = state, name),
@@ -290,7 +290,7 @@ defmodule AeMdw.Db.State do
   end
 
   @spec clear_cache(t()) :: t()
-  def clear_cache(state), do: %__MODULE__{state | cache: %{}}
+  def clear_cache(state), do: %{state | cache: %{}}
 
   @spec enqueue(t(), job_type(), list(), list()) :: t()
   def enqueue(%__MODULE__{jobs: jobs} = state, task_type, dedup_args, extra_args \\ []) do

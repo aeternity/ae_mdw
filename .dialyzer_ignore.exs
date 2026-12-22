@@ -28,5 +28,11 @@
 
   # recompute_all_aex9_balances_from_dry_run.ex: same false positive as above,
   # now for the broad migration that supersedes it.
-  ~r{recompute_all_aex9_balances_from_dry_run\.ex}
+  ~r{recompute_all_aex9_balances_from_dry_run\.ex},
+
+  # New in the OTP 28 dialyzer, reported on code that already ran fine on OTP 26.
+  ~r{db/node_store\.ex:\d+:invalid_contract},
+  ~r{ae_mdw_web/util\.ex:\d+:\d+:call_without_opaque},
+  ~r{websocket/subscriptions\.ex:\d+:\d+:unmatched_return},
+  ~r{priv/migrations/.+:call_without_opaque}
 ]

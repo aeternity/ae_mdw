@@ -471,7 +471,7 @@ defmodule AeMdw.Db.Contract do
       Model.AexnPairTransfer,
       {:aex9, sender_pk, recipient_pk, -1, -1, -1},
       fn key ->
-        elem(key, 0) == :aex9 and elem(key, 1) == sender_pk && elem(key, 2) == recipient_pk
+        (elem(key, 0) == :aex9 and elem(key, 1) == sender_pk) && elem(key, 2) == recipient_pk
       end
     )
   end
