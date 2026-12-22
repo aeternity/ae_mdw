@@ -103,8 +103,7 @@ defmodule AeMdw.Aex9Test do
                      tx_index: 100,
                      tx_type: :contract_create_tx
                    }
-                 ],
-                 nil}} ==
+                 ], nil}} ==
                  Aex9.fetch_account_balances(
                    State.new(store),
                    account_pk,

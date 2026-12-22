@@ -262,6 +262,7 @@ defmodule AeMdw.Db.StatsMutation do
   # to the current schema by appending accounts=0 at position 16.
   defp normalize_total_stat(record) when tuple_size(record) == 15,
     do: Tuple.insert_at(record, 15, 0)
+
   defp normalize_total_stat(record), do: record
 
   defp height_int_amount(state, height, kind) do
