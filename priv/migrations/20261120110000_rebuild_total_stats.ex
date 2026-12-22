@@ -133,12 +133,14 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
   end
 
   defp missing_from_total?(state, presets) do
-    with {:ok, last_height} <- State.prev(state, Model.TotalStat, nil) do
-      Model.total_stat(accounts: counted) = State.fetch!(state, Model.TotalStat, last_height)
+    case State.prev(state, Model.TotalStat, nil) do
+      {:ok, last_height} ->
+        Model.total_stat(accounts: counted) = State.fetch!(state, Model.TotalStat, last_height)
 
-      counted + presets == State.count_keys(state, Model.AccountCreation)
-    else
-      :none -> false
+        counted + presets == State.count_keys(state, Model.AccountCreation)
+
+      :none ->
+        false
     end
   end
 
