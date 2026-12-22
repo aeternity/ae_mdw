@@ -220,7 +220,8 @@ schemas:
         example: 42
       activities:
         type: integer
-        description: Number of activities of the account, as listed by its activities
+        nullable: true
+        description: Number of activities of the account, as listed by its activities. Null while the account has too many activities not counted yet (the count is stored in the background).
         example: 75
       aex9_tokens:
         type: integer

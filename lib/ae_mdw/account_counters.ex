@@ -28,6 +28,7 @@ defmodule AeMdw.AccountCounters do
   @typep height() :: Blocks.height()
 
   @origin_types [:contract_create_tx, :contract_call_tx, :ga_attach_tx]
+  @max_request_count 50_000
 
   @spec fetch_account_counters(State.t(), binary()) ::
           {:ok, map()} | {:error, AeMdw.Error.t()}
@@ -50,15 +51,21 @@ defmodule AeMdw.AccountCounters do
   end
 
   @doc """
-  The stored count plus the activities after the generation it was stored at.
+  The stored count plus the activities after the generation it was stored at, or nil when
+  there are too many of them to be counted on request (until the next stored count).
   """
-  @spec activities_count(State.t(), pubkey()) :: non_neg_integer()
-  def activities_count(state, account_pk) do
+  @spec activities_count(State.t(), pubkey(), non_neg_integer()) :: non_neg_integer() | nil
+  def activities_count(state, account_pk, max_count \\ @max_request_count) do
     {count, first_gen} = stored_count(state, account_pk)
 
     case DbUtil.last_gen(state) do
       {:ok, last_gen} when first_gen <= last_gen ->
-        count + Activities.count_activities(state, account_pk, {:gen, first_gen..last_gen//1})
+        scope = {:gen, first_gen..last_gen//1}
+
+        case Activities.count_activities(state, account_pk, scope, max_count) do
+          new_count when new_count > max_count -> nil
+          new_count -> count + new_count
+        end
 
       _no_new_generations ->
         count

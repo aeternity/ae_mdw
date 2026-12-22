@@ -1786,7 +1786,7 @@ $ curl -s "https://mainnet.aeternity.io/mdw/v3/names/auctions/meta.chain" | jq '
 
 ### `/v3/accounts/:id/counters`
 
-Counters of what is listed for an account, contract or oracle, without paging through the lists. `activities` is exact: a count stored in the background plus the activities of the generations since.
+Counters of what is listed for an account, contract or oracle, without paging through the lists. `activities` is exact: a count stored in the background plus the activities of the generations since, or null while an account with a huge number of activities has not been counted yet.
 
 ```bash
 $ curl -s "https://mainnet.aeternity.io/mdw/v3/accounts/ak_2HNsyfhFYgByVq8rzn7q4hRbijsa8LP1VN192zZwGm1JRYnB5C/counters" | jq '.'

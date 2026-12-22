@@ -253,12 +253,18 @@ defmodule AeMdw.Activities do
   The number of activities of an account, which is the length of all the pages of
   `fetch_account_activities/6` for the scope.
   """
-  @spec count_activities(state(), Db.pubkey(), scope()) :: non_neg_integer()
-  def count_activities(state, account_pk, scope) do
-    state
-    |> activities_stream(account_pk, %{}, scope, nil)
-    |> then(& &1.(:forward))
-    |> Enum.count()
+  @spec count_activities(state(), Db.pubkey(), scope(), non_neg_integer() | :infinity) ::
+          non_neg_integer()
+  def count_activities(state, account_pk, scope, max_count \\ :infinity) do
+    stream =
+      state
+      |> activities_stream(account_pk, %{}, scope, nil)
+      |> then(& &1.(:forward))
+
+    case max_count do
+      :infinity -> Enum.count(stream)
+      max_count -> stream |> Enum.take(max_count + 1) |> length()
+    end
   end
 
   defp build_streams(stream_builders, nil),

@@ -80,6 +80,20 @@ defmodule AeMdw.AccountCountersTest do
 
       assert 5 == AccountCounters.activities_count(state, @account_pk)
     end
+
+    test "is nil when there are too many activities to count on request" do
+      assert nil == AccountCounters.activities_count(state(), @account_pk, 4)
+      assert 5 == AccountCounters.activities_count(state(), @account_pk, 5)
+
+      state =
+        State.put(
+          state(),
+          Model.ActivitiesCount,
+          Model.activities_count(index: @account_pk, count: 4, height: 11)
+        )
+
+      assert 5 == AccountCounters.activities_count(state, @account_pk, 1)
+    end
   end
 
   describe "activities_count_mutation/3" do
