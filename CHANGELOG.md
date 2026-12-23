@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.113.3](https://github.com/aeternity/ae_mdw/compare/v1.113.2...v1.113.3) (2026-12-23)
+
+
+### CI / CD
+
+* install a current qemu for the arm64 image build ([#2303](https://github.com/aeternity/ae_mdw/issues/2303)) ([a5c62fa](https://github.com/aeternity/ae_mdw/commit/a5c62fa7b84457183ff77f1ec343d82ce5d79fb9))
+
 ## [1.113.2](https://github.com/aeternity/ae_mdw/compare/v1.113.1...v1.113.2) (2026-12-23)
 
 
