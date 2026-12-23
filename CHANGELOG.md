@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.113.1](https://github.com/aeternity/ae_mdw/compare/v1.113.0...v1.113.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* use aeternity node 7.4.0 ([#2299](https://github.com/aeternity/ae_mdw/issues/2299)) ([a9f07e9](https://github.com/aeternity/ae_mdw/commit/a9f07e94a0c19d3567aa7f18e46613fa73fe44c1))
+
 ## [1.113.0](https://github.com/aeternity/ae_mdw/compare/v1.112.0...v1.113.0) (2026-12-23)
 
 
