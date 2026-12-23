@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.113.2](https://github.com/aeternity/ae_mdw/compare/v1.113.1...v1.113.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* rebuild the contracts created from the origins ([#2301](https://github.com/aeternity/ae_mdw/issues/2301)) ([f1269db](https://github.com/aeternity/ae_mdw/commit/f1269db4e1f12355f8801e044a2df4f43ae51cb8))
+
 ## [1.113.1](https://github.com/aeternity/ae_mdw/compare/v1.113.0...v1.113.1) (2026-12-23)
 
 
