@@ -268,12 +268,29 @@ defmodule AeMdw.Db.StatsMutationTest do
           Model.rev_origin(index: {{1_002, -1}, :contract_create_tx}, pubkey: <<1::256>>)
         )
         |> Store.put(
+          Model.Origin,
+          Model.origin(index: {:contract_create_tx, <<1::256>>}, txi_idx: {1_002, -1})
+        )
+        |> Store.put(
           Model.RevOrigin,
           Model.rev_origin(index: {{1_003, -1}, :spend_tx}, pubkey: <<2::256>>)
         )
         |> Store.put(
           Model.RevOrigin,
           Model.rev_origin(index: {{1_020, -1}, :contract_create_tx}, pubkey: <<3::256>>)
+        )
+        |> Store.put(
+          Model.Origin,
+          Model.origin(index: {:contract_create_tx, <<3::256>>}, txi_idx: {1_020, -1})
+        )
+        # created again later, so the origin points to that creation
+        |> Store.put(
+          Model.RevOrigin,
+          Model.rev_origin(index: {{1_004, -1}, :contract_create_tx}, pubkey: <<4::256>>)
+        )
+        |> Store.put(
+          Model.Origin,
+          Model.origin(index: {:contract_create_tx, <<4::256>>}, txi_idx: {1_030, -1})
         )
         |> State.new()
         |> ObjectKeys.recount_if_stale()
@@ -421,6 +438,10 @@ defmodule AeMdw.Db.StatsMutationTest do
         |> State.put(
           Model.RevOrigin,
           Model.rev_origin(index: {{5, 2}, :contract_call_tx}, pubkey: <<1::256>>)
+        )
+        |> State.put(
+          Model.Origin,
+          Model.origin(index: {:contract_call_tx, <<1::256>>}, txi_idx: {5, 2})
         )
         |> State.put(Model.Tx, Model.tx(index: 5))
         |> ObjectKeys.put(Model.ActiveName, Model.name(index: "a1.chain"))

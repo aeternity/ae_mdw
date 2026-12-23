@@ -110,7 +110,16 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
       Model.rev_origin(index: {{@txi, 0}, :contract_call_tx}, pubkey: <<2::256>>),
       Model.rev_origin(index: {{@txi, 1}, :ga_attach_tx}, pubkey: <<3::256>>),
       Model.rev_origin(index: {{@txi + 1, -1}, :spend_tx}, pubkey: <<4::256>>),
-      Model.rev_origin(index: {{@txi + 2, -1}, :contract_create_tx}, pubkey: <<5::256>>)
+      Model.rev_origin(index: {{@txi + 2, -1}, :contract_create_tx}, pubkey: <<5::256>>),
+      # the same contract created again at @txi + 2
+      Model.rev_origin(index: {{@txi + 1, 5}, :contract_create_tx}, pubkey: <<5::256>>)
+    ]
+
+    origins = [
+      Model.origin(index: {:contract_create_tx, <<1::256>>}, txi_idx: {@txi, -1}),
+      Model.origin(index: {:contract_call_tx, <<2::256>>}, txi_idx: {@txi, 0}),
+      Model.origin(index: {:ga_attach_tx, <<3::256>>}, txi_idx: {@txi, 1}),
+      Model.origin(index: {:contract_create_tx, <<5::256>>}, txi_idx: {@txi + 2, -1})
     ]
 
     claims = [
@@ -128,6 +137,7 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
     Enum.each(oracles, fn {table, oracle} -> Database.dirty_write(table, oracle) end)
     Enum.each(txs, &Database.dirty_write(Model.Tx, &1))
     Enum.each(rev_origins, &Database.dirty_write(Model.RevOrigin, &1))
+    Enum.each(origins, &Database.dirty_write(Model.Origin, &1))
     Enum.each(claims, &Database.dirty_write(Model.NameClaim, &1))
     Database.dirty_write(Model.AuctionBid, open_auction)
 
@@ -154,6 +164,8 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
         rev_origins,
         &Database.dirty_delete(Model.RevOrigin, Model.rev_origin(&1, :index))
       )
+
+      Enum.each(origins, &Database.dirty_delete(Model.Origin, Model.origin(&1, :index)))
 
       Enum.each(claims, &Database.dirty_delete(Model.NameClaim, Model.name_claim(&1, :index)))
       Database.dirty_delete(Model.AuctionBid, "a2")

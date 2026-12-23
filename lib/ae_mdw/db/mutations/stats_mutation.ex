@@ -199,7 +199,17 @@ defmodule AeMdw.Db.StatsMutation do
 
     state
     |> Collection.stream(Model.RevOrigin, :forward, key_boundary, nil)
-    |> Enum.count(fn {{_txi, _idx}, tx_type} -> tx_type in @contract_origin_types end)
+    |> Enum.count(fn {txi_idx, tx_type} = rev_origin_key ->
+      with true <- tx_type in @contract_origin_types,
+           Model.rev_origin(pubkey: pubkey) <-
+             State.fetch!(state, Model.RevOrigin, rev_origin_key),
+           {:ok, Model.origin(txi_idx: ^txi_idx)} <-
+             State.get(state, Model.Origin, {tx_type, pubkey}) do
+        true
+      else
+        _not_a_creation -> false
+      end
+    end)
   end
 
   @spec make_total_stat(State.t(), Blocks.height(), Model.delta_stat()) :: Model.total_stat()

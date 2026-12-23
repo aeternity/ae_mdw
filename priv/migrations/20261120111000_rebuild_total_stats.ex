@@ -10,7 +10,8 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
   periods in which each was active. The total supply was already complete.
 
   The contracts created in each delta stat are counted again from the origins of
-  the contracts, as a generation could have recorded none of them.
+  the contracts, as a generation could have recorded none of them. A contract
+  created more than once counts in the generation of its last creation.
 
   The hardfork preset accounts, created before the first key block, were counted in
   the delta stat of whichever generation was synced after they were imported, or
@@ -111,10 +112,19 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
     created =
       Model.RevOrigin
       |> RocksDbCF.stream(direction: :forward)
-      |> Enum.reduce(%{}, fn Model.rev_origin(index: {{txi, _idx}, tx_type}), created ->
-        if tx_type in @contract_origin_types,
-          do: Map.update(created, DbUtil.txi_to_gen(state, txi), 1, &(&1 + 1)),
-          else: created
+      |> Enum.reduce(%{}, fn Model.rev_origin(
+                               index: {{txi, _idx} = txi_idx, tx_type},
+                               pubkey: pubkey
+                             ),
+                             created ->
+        # a contract created again has the origin of its last creation only
+        with true <- tx_type in @contract_origin_types,
+             {:ok, Model.origin(txi_idx: ^txi_idx)} <-
+               State.get(state, Model.Origin, {tx_type, pubkey}) do
+          Map.update(created, DbUtil.txi_to_gen(state, txi), 1, &(&1 + 1))
+        else
+          _not_a_creation -> created
+        end
       end)
 
     Model.DeltaStat
