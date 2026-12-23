@@ -155,35 +155,26 @@
     ethereum-cryptography "^2.0.0"
     micro-ftch "^0.3.1"
 
-"@ledgerhq/devices@8.14.1":
-  version "8.14.1"
-  resolved "https://registry.npmjs.org/@ledgerhq/devices/-/devices-8.14.1.tgz"
-  integrity sha512-q6tOUO963tFPrsJtdzu5juC8xIAIRe6etLSZ+ZhwgUivTHNJbmFFBxMU3p19dwn8VaKRvbw0pxJv+qmokMYpRA==
+"@ledgerhq/devices@8.19.1":
+  version "8.19.1"
+  resolved "https://registry.yarnpkg.com/@ledgerhq/devices/-/devices-8.19.1.tgz#e3df52761d83fa2ef202a1bf6acbfbfc7574c91a"
+  integrity sha512-GFkYlErTND7GKp+R07NB/oZoHxNX+Ug3Yfa+Fs3LEazgEETFcUbvhb4WrinvS0tV9totU+46fs2mkYt6bJ7Lxw==
   dependencies:
-    "@ledgerhq/errors" "^6.34.0"
-    "@ledgerhq/logs" "^6.17.0"
-    rxjs "7.8.2"
-    semver "7.7.3"
-
-"@ledgerhq/errors@^6.34.0":
-  version "6.34.0"
-  resolved "https://registry.npmjs.org/@ledgerhq/errors/-/errors-6.34.0.tgz"
-  integrity sha512-l16K56FzPoXBMT5J4EpnIBmRLTYkpSyYj3z4er+rmbwq0t9dDG/UaRvFeBpwB2gqGcYWcue14qF9Wkuos/43eA==
+    semver "7.8.6"
 
 "@ledgerhq/hw-transport@^6.31.4":
-  version "6.35.1"
-  resolved "https://registry.npmjs.org/@ledgerhq/hw-transport/-/hw-transport-6.35.1.tgz"
-  integrity sha512-YCkk9koo0FzCzHvLVpdrQ3+EQOPMpp/fSednHhk7AiaJC/c+pX6wKevUDp1MLcq7gUHbVOXyYYpqoW6A97w8OA==
+  version "6.37.1"
+  resolved "https://registry.yarnpkg.com/@ledgerhq/hw-transport/-/hw-transport-6.37.1.tgz#ad18b774a6c19167fe8272ce5826aaa1704ba8a7"
+  integrity sha512-f54NqeYLhRxcaGXmxu0uRpdZ5tcRywuVl85AU5v2Z0fhllio4n0K1zID4AMk68PSiYBKd1o9zEDuj8XzWFYpxg==
   dependencies:
-    "@ledgerhq/devices" "8.14.1"
-    "@ledgerhq/errors" "^6.34.0"
-    "@ledgerhq/logs" "^6.17.0"
+    "@ledgerhq/devices" "8.19.1"
+    "@ledgerhq/logs" "6.20.0"
     events "^3.3.0"
 
-"@ledgerhq/logs@^6.17.0":
-  version "6.17.0"
-  resolved "https://registry.npmjs.org/@ledgerhq/logs/-/logs-6.17.0.tgz"
-  integrity sha512-yra33g5q/AU7+PwAws+GaVpQGUuxnDREjVBnviJjcaJLVKuLzI4pnj8Bd3nY3fypM5k1yZEYKEXfUuGFUjP2+w==
+"@ledgerhq/logs@6.20.0":
+  version "6.20.0"
+  resolved "https://registry.yarnpkg.com/@ledgerhq/logs/-/logs-6.20.0.tgz#a2653f21406cf9cb453c077e404e0b303e82b46b"
+  integrity sha512-Pp+s24tGEGR3ANA+qQM50vlAUH/SmAaxkpCw0pmYYUa/fcGggko+7c1+RvgpjA6PhB3XPKTmu9vQdVrROJXjuw==
 
 "@metamask/json-rpc-engine@^10.0.2", "@metamask/json-rpc-engine@^10.1.1":
   version "10.2.4"
@@ -854,22 +845,15 @@ rlp@^3.0.0:
   resolved "https://registry.npmjs.org/rlp/-/rlp-3.0.0.tgz"
   integrity sha512-PD6U2PGk6Vq2spfgiWZdomLvRGDreBLxi5jv5M8EpRo3pU6VEm31KO+HFxE18Q3vgqfDrQ9pZA3FP95rkijNKw==
 
-rxjs@7.8.2:
-  version "7.8.2"
-  resolved "https://registry.npmjs.org/rxjs/-/rxjs-7.8.2.tgz"
-  integrity sha512-dhKf903U/PQZY6boNNtAGdWbG85WAbjT/1xYoZIC7FAY0yWapOBQVsVrDl58W86//e1VpMNBtRV4MaXfdMySFA==
-  dependencies:
-    tslib "^2.1.0"
-
 safe-buffer@^5.2.1, safe-buffer@~5.2.0:
   version "5.2.1"
   resolved "https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz"
   integrity sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==
 
-semver@7.7.3, semver@^7.5.4:
-  version "7.7.3"
-  resolved "https://registry.npmjs.org/semver/-/semver-7.7.3.tgz"
-  integrity sha512-SdsKMrI9TdgjdweUSR9MweHA4EJ8YxHn8DFaDisvhVlUOe4BF1tLD7GAj0lIqWVl+dPb/rExr0Btby5loQm20Q==
+semver@7.8.6, semver@^7.5.4:
+  version "7.8.6"
+  resolved "https://registry.yarnpkg.com/semver/-/semver-7.8.6.tgz#67c0cda133a3ceb6f70b803e67625bf969000424"
+  integrity sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
 
 set-function-length@^1.2.2:
   version "1.2.2"
@@ -908,7 +892,7 @@ to-buffer@^1.2.0:
     safe-buffer "^5.2.1"
     typed-array-buffer "^1.0.3"
 
-tslib@^2.1.0, tslib@^2.6.2:
+tslib@^2.6.2:
   version "2.8.1"
   resolved "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz"
   integrity sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==
