@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.113.0](https://github.com/aeternity/ae_mdw/compare/v1.112.0...v1.113.0) (2026-12-23)
+
+
+### Features
+
+* add account counters endpoint ([#2298](https://github.com/aeternity/ae_mdw/issues/2298)) ([8a8edf8](https://github.com/aeternity/ae_mdw/commit/8a8edf8d44b04b3f0ad4e605a5d953df7fbbd2ff))
+
+
+### Bug Fixes
+
+* rebuild the total stats that a migration zeroed and run migrations one at a time ([#2295](https://github.com/aeternity/ae_mdw/issues/2295)) ([28f5272](https://github.com/aeternity/ae_mdw/commit/28f52724b269eaaba43bc86e6504ae02178d1c06))
+
+
+### Testing
+
+* cover block reward transfers and top miner stats ([#2294](https://github.com/aeternity/ae_mdw/issues/2294)) ([aea1866](https://github.com/aeternity/ae_mdw/commit/aea1866a52ba49754c2b8cd030dadac60be062ac))
+
 ## [1.112.0](https://github.com/aeternity/ae_mdw/compare/v1.111.0...v1.112.0) (2026-11-30)
 
 
