@@ -7,7 +7,7 @@ services:
         RUNNER_IMAGE: "hexpm/elixir:1.19.7-erlang-28.5.0.9-debian-bookworm-20261123-slim"
         USER: root
         MIX_ENV: dev
-        NODE_IMAGE: aeternity/aeternity:v7.4.0-rc1
+        NODE_IMAGE: aeternity/aeternity:v7.4.0
         PATH_PREFIX: "/v3"
     image: aeternity/ae_mdw_dev${IMAGE_NAME_SUFFIX:-}:latest
     ports:
