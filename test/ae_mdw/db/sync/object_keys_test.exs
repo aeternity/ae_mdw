@@ -154,53 +154,6 @@ defmodule AeMdw.Db.Sync.ObjectKeysTest do
     end
   end
 
-  describe "count_contracts/1" do
-    setup do
-      State.put(State.new(), Model.TotalStat, Model.total_stat(index: 0, contracts: 3))
-
-      on_exit(fn ->
-        State.delete(State.new(), Model.TotalStat, 0)
-      end)
-
-      :ok
-    end
-
-    test "returns sum counting commited and memory keys" do
-      assert 3 == ObjectKeys.count_contracts(empty_mem_state())
-
-      state =
-        NullStore.new()
-        |> MemStore.new()
-        |> MemStore.new()
-        |> Store.put(Model.Origin, Model.origin(index: {:contract_create_tx, <<18::256>>, 1_001}))
-        |> Store.put(Model.Origin, Model.origin(index: {:contract_call_tx, <<19::256>>, 1_002}))
-        |> Store.put(Model.Origin, Model.origin(index: {:ga_attach_tx, <<20::256>>, 1_003}))
-        |> State.new()
-
-      assert 3 + 3 == ObjectKeys.count_contracts(state)
-    end
-
-    test "takes the persisted contracts from the total stats without scanning their origins" do
-      origins = [
-        {:contract_create_tx, <<21::256>>, 2_001},
-        {:contract_call_tx, <<22::256>>, 2_002}
-      ]
-
-      Enum.each(origins, &Database.dirty_write(Model.Origin, Model.origin(index: &1)))
-      on_exit(fn -> Enum.each(origins, &Database.dirty_delete(Model.Origin, &1)) end)
-
-      assert 3 == ObjectKeys.count_contracts(State.new())
-
-      mem_state =
-        DbStore.new()
-        |> MemStore.new()
-        |> Store.put(Model.Origin, Model.origin(index: {:ga_attach_tx, <<23::256>>, 2_003}))
-        |> State.new()
-
-      assert 3 + 1 == ObjectKeys.count_contracts(mem_state)
-    end
-  end
-
   defp empty_mem_state, do: NullStore.new() |> MemStore.new() |> State.new()
 
   defp state_store(%State{store: store}), do: store

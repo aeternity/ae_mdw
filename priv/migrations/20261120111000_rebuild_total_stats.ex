@@ -9,6 +9,9 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
   open channels. The names, oracles and auctions in progress are replayed from the
   periods in which each was active. The total supply was already complete.
 
+  The contracts created in each delta stat are counted again from the origins of
+  the contracts, as a generation could have recorded none of them.
+
   The hardfork preset accounts, created before the first key block, were counted in
   the delta stat of whichever generation was synced after they were imported, or
   not at all, so the accounts differed per node. They're counted from the first
@@ -21,11 +24,13 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
   alias AeMdw.Db.Model
   alias AeMdw.Db.RocksDbCF
   alias AeMdw.Db.State
+  alias AeMdw.Db.Util, as: DbUtil
   alias AeMdw.Db.WriteMutation
 
   require Model
 
   @chunk_size 5_000
+  @contract_origin_types [:contract_create_tx, :contract_call_tx, :ga_attach_tx]
 
   @zero_sums %{
     block_reward: 0,
@@ -44,6 +49,7 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
 
   @spec run(State.t(), boolean()) :: {:ok, non_neg_integer()}
   def run(state, _from_start?) do
+    contracts_rewritten = rebuild_contracts_created(state)
     deltas = delta_stat_changes()
 
     events =
@@ -98,7 +104,34 @@ defmodule AeMdw.Migrations.RebuildTotalStats do
 
       count + length(mutations)
     end)
-    |> then(&{:ok, &1 + uncount_presets_delta(state, preset_accounts)})
+    |> then(&{:ok, &1 + uncount_presets_delta(state, preset_accounts) + contracts_rewritten})
+  end
+
+  defp rebuild_contracts_created(state) do
+    created =
+      Model.RevOrigin
+      |> RocksDbCF.stream(direction: :forward)
+      |> Enum.reduce(%{}, fn Model.rev_origin(index: {{txi, _idx}, tx_type}), created ->
+        if tx_type in @contract_origin_types,
+          do: Map.update(created, DbUtil.txi_to_gen(state, txi), 1, &(&1 + 1)),
+          else: created
+      end)
+
+    Model.DeltaStat
+    |> RocksDbCF.stream(direction: :forward)
+    |> Stream.flat_map(fn Model.delta_stat(index: height, contracts_created: stored) = delta_stat ->
+      case Map.get(created, height, 0) do
+        ^stored -> []
+        count -> [Model.delta_stat(delta_stat, contracts_created: count)]
+      end
+    end)
+    |> Stream.map(&WriteMutation.new(Model.DeltaStat, &1))
+    |> Stream.chunk_every(@chunk_size)
+    |> Enum.reduce(0, fn mutations, count ->
+      _state = State.commit_db(state, mutations)
+
+      count + length(mutations)
+    end)
   end
 
   # {:counted_at, height, count} | {:never, count} | nil
