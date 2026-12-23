@@ -1221,7 +1221,11 @@ defmodule AeMdw.Names do
     }
   end
 
-  defp count_active_names(state, nil) do
+  @doc """
+  The number of active names, in total or owned by the account.
+  """
+  @spec count_active_names(State.t(), Db.pubkey() | nil) :: non_neg_integer()
+  def count_active_names(state, nil) do
     case State.prev(state, Model.TotalStat, nil) do
       {:ok, index} ->
         Model.total_stat(active_names: count) = State.fetch!(state, Model.TotalStat, index)
@@ -1233,7 +1237,7 @@ defmodule AeMdw.Names do
     end
   end
 
-  defp count_active_names(state, owned_by) do
+  def count_active_names(state, owned_by) do
     state
     |> State.get(Model.AccountNamesCount, owned_by)
     |> case do

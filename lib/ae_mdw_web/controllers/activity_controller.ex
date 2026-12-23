@@ -1,6 +1,7 @@
 defmodule AeMdwWeb.ActivityController do
   use AeMdwWeb, :controller
 
+  alias AeMdw.AccountCounters
   alias AeMdw.Activities
   alias AeMdwWeb.FallbackController
   alias AeMdwWeb.Plugs.PaginatedPlug
@@ -24,6 +25,13 @@ defmodule AeMdwWeb.ActivityController do
              cursor
            ) do
       Util.render(conn, paginated_activities)
+    end
+  end
+
+  @spec account_counters(Conn.t(), map()) :: Conn.t()
+  def account_counters(%Conn{assigns: %{state: state}} = conn, %{"id" => account}) do
+    with {:ok, counters} <- AccountCounters.fetch_account_counters(state, account) do
+      format_json(conn, counters)
     end
   end
 end

@@ -102,6 +102,19 @@ defmodule AeMdw.Db.Model do
             balance: non_neg_integer()
           )
 
+  # activities count:
+  #     index = pubkey, count = activities up to the generation `height`
+  @activities_count_defaults [index: nil, count: 0, height: -1]
+  defrecord :activities_count, @activities_count_defaults
+
+  @type activities_count_index() :: pubkey()
+  @type activities_count() ::
+          record(:activities_count,
+            index: activities_count_index(),
+            count: non_neg_integer(),
+            height: Blocks.height()
+          )
+
   @account_names_count_defaults [index: nil, count: 0]
   defrecord :account_names_count, @account_names_count_defaults
 
@@ -1661,7 +1674,8 @@ defmodule AeMdw.Db.Model do
       AeMdw.Db.Model.NameUpdate,
       AeMdw.Db.Model.NameTransfer,
       AeMdw.Db.Model.AuctionBidClaim,
-      AeMdw.Db.Model.AccountNamesCount
+      AeMdw.Db.Model.AccountNamesCount,
+      AeMdw.Db.Model.ActivitiesCount
     ]
   end
 
@@ -1821,6 +1835,7 @@ defmodule AeMdw.Db.Model do
   def record(AeMdw.Db.Model.BeneficiaryLink), do: :beneficiary_link
   def record(AeMdw.Db.Model.NetworkBucket), do: :network_bucket
   def record(AeMdw.Db.Model.AccountNamesCount), do: :account_names_count
+  def record(AeMdw.Db.Model.ActivitiesCount), do: :activities_count
   def record(AeMdw.Db.Model.Mempool), do: :mempool
   def record(AeMdw.Db.Model.DexPair), do: :dex_pair
   def record(AeMdw.Db.Model.DexTokenSymbol), do: :dex_token_symbol

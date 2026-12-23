@@ -265,8 +265,16 @@ schemas:
       transactions_trend:
         description: The transactions trend
         type: number
+      milliseconds_per_block:
+        description: The average time between blocks, in milliseconds
+        type: number
+      holders_count:
+        description: The number of accounts holding any AEX9 token
+        type: integer
     example:
       miners_count: 228
+      milliseconds_per_block: 180000
+      holders_count: 12345
       fees_trend: 0
       last_24hs_average_transaction_fees: 46159816223980.98
       last_24hs_transactions: 11143

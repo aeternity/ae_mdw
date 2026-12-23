@@ -127,6 +127,17 @@ defmodule AeMdw.Aex141 do
     end
   end
 
+  @doc """
+  The number of NFTs listed by `fetch_owned_tokens/5` for the account.
+  """
+  @spec count_owned_tokens(State.t(), pubkey()) :: non_neg_integer()
+  def count_owned_tokens(state, account_pk) do
+    state
+    |> build_owned_tokens_streamer(account_pk, nil, %{})
+    |> then(& &1.(:forward))
+    |> Enum.count()
+  end
+
   @spec fetch_templates(State.t(), pubkey(), cursor(), pagination()) ::
           {:ok, {page_cursor(), [nft()], page_cursor()}} | {:error, Error.t()}
   def fetch_templates(state, account_pk, cursor, pagination) do

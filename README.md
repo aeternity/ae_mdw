@@ -159,6 +159,7 @@ GET /v3/transactions/:hash                      - transaction by hash
 GET /v3/transactions/count                      - total number of transactions (last transaction index + 1)
 
 GET /v3/accounts/:id/activities             - transactions, internal contract calls, AEX-N and internal transfers involving an account
+GET /v3/accounts/:id/counters               - number of transactions, activities, tokens and active names of an account
 GET /v3/accounts/:account_id/aex9/balances  - aex9 account balances
 GET /v3/accounts/:account_id/names/pointees - AENS names that point to the account
 
@@ -212,6 +213,14 @@ GET /v3/miners                            - miners with their totals and series 
 GET /v3/stats/transactions                - statistics over time of transactions count
 GET /v3/stats/blocks                      - statistics over time of blocks count
 GET /v3/stats/names                       - statistics over time of names count
+GET /v3/stats/transactions/total          - total number of transactions over a period
+GET /v3/stats/contracts                   - statistics over time of contracts count
+GET /v3/stats/total-accounts              - accounts created per interval
+GET /v3/stats/active-accounts             - statistics over time of active accounts count
+GET /v3/stats/aex9-transfers              - statistics over time of aex9 transfers count
+GET /v3/stats/difficulty                  - statistics over time of the network difficulty
+GET /v3/stats/hashrate                    - statistics over time of the network hashrate
+GET /v3/stats/miners/top                  - top miners by blocks mined
 GET /v3/stats                             - global statistics
 
 GET /v3/status                           - middleware status
@@ -1772,6 +1781,25 @@ $ curl -s "https://mainnet.aeternity.io/mdw/v3/names/auctions/meta.chain" | jq '
   },
   "approximate_expire_time": 1719978527794,
   "activation_time": 1714619449351
+}
+```
+
+### `/v3/accounts/:id/counters`
+
+Counters of what is listed for an account, contract or oracle, without paging through the lists. `activities` is exact: a count stored in the background plus the activities of the generations since, or null while an account with a huge number of activities has not been counted yet.
+
+```bash
+$ curl -s "https://mainnet.aeternity.io/mdw/v3/accounts/ak_2HNsyfhFYgByVq8rzn7q4hRbijsa8LP1VN192zZwGm1JRYnB5C/counters" | jq '.'
+```
+
+```json
+{
+  "transactions": 42,
+  "activities": 75,
+  "aex9_tokens": 3,
+  "aex141_tokens": 2,
+  "tokens": 5,
+  "active_names": 4
 }
 ```
 
