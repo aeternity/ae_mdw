@@ -96,6 +96,18 @@ defmodule AeMdw.AccountCountersTest do
     end
   end
 
+  describe "count_delta/6" do
+    test "counts the same by generation ranges as in one go" do
+      state = state()
+
+      assert 5 == AccountCounters.count_delta(state, @account_pk, 0, 12)
+      assert 5 == AccountCounters.count_delta(state, @account_pk, 0, 12, 1, 1)
+      assert 5 == AccountCounters.count_delta(state, @account_pk, 0, 12, 1, 5)
+      assert 4 == AccountCounters.count_delta(state, @account_pk, 0, 11, 1, 2)
+      assert 0 == AccountCounters.count_delta(state, @created_pk, 0, 12, 1, 1)
+    end
+  end
+
   describe "activities_count_mutation/3" do
     test "stores the count up to the generation" do
       assert %WriteMutation{} =

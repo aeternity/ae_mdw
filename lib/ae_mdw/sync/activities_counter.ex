@@ -3,7 +3,7 @@ defmodule AeMdw.Sync.ActivitiesCounter do
   Stores the activities count of every account, contract and oracle up to a generation a bit
   behind the last synced one, so counting an account's activities only reads the newest ones.
 
-  The first run counts everything, one chunk at a time, and a restart resumes where it was.
+  The first run counts everything, committing in chunks, and a restart resumes where it was.
   """
 
   use GenServer
@@ -71,20 +71,17 @@ defmodule AeMdw.Sync.ActivitiesCounter do
   defp refresh(state, height, concurrency) do
     state
     |> AccountCounters.tracked_ids()
+    |> Task.async_stream(&AccountCounters.activities_count_mutation(state, &1, height),
+      max_concurrency: concurrency,
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Stream.flat_map(fn
+      {:ok, nil} -> []
+      {:ok, mutation} -> [mutation]
+    end)
     |> Stream.chunk_every(@chunk_size)
-    |> Enum.reduce(0, fn pubkeys, written ->
-      mutations =
-        pubkeys
-        |> Task.async_stream(&AccountCounters.activities_count_mutation(state, &1, height),
-          max_concurrency: concurrency,
-          ordered: false,
-          timeout: :infinity
-        )
-        |> Enum.flat_map(fn
-          {:ok, nil} -> []
-          {:ok, mutation} -> [mutation]
-        end)
-
+    |> Enum.reduce(0, fn mutations, written ->
       _state = State.commit_db(state, mutations)
 
       written + length(mutations)

@@ -29,6 +29,9 @@ defmodule AeMdw.AccountCounters do
 
   @origin_types [:contract_create_tx, :contract_call_tx, :ga_attach_tx]
   @max_request_count 50_000
+  # accounts with more activities than the probe are counted by generation ranges, concurrently
+  @probe_count 200_000
+  @segment_gens 20_000
 
   @spec fetch_account_counters(State.t(), binary()) ::
           {:ok, map()} | {:error, AeMdw.Error.t()}
@@ -114,9 +117,46 @@ defmodule AeMdw.AccountCounters do
     |> Stream.uniq()
   end
 
+  @doc """
+  The exact number of activities of the account in the generations, splitting the count by
+  generation ranges when the account has a huge number of them.
+  """
+  @spec count_delta(State.t(), pubkey(), height(), height(), pos_integer(), pos_integer()) ::
+          non_neg_integer()
+  def count_delta(
+        state,
+        account_pk,
+        first_gen,
+        last_gen,
+        probe_count \\ @probe_count,
+        segment_gens \\ @segment_gens
+      ) do
+    scope = {:gen, first_gen..last_gen//1}
+
+    case Activities.count_activities(state, account_pk, scope, probe_count) do
+      count when count <= probe_count ->
+        count
+
+      _many ->
+        first_gen
+        |> Stream.iterate(&(&1 + segment_gens))
+        |> Enum.take_while(&(&1 <= last_gen))
+        |> Task.async_stream(
+          &Activities.count_activities(
+            state,
+            account_pk,
+            {:gen, &1..min(&1 + segment_gens - 1, last_gen)//1}
+          ),
+          max_concurrency: max(div(System.schedulers_online(), 2), 1),
+          ordered: false,
+          timeout: :infinity
+        )
+        |> Enum.reduce(0, fn {:ok, count}, acc -> acc + count end)
+    end
+  end
+
   defp written_count(state, account_pk, count, first_gen, height) do
-    new_count =
-      count + Activities.count_activities(state, account_pk, {:gen, first_gen..height//1})
+    new_count = count + count_delta(state, account_pk, first_gen, height)
 
     WriteMutation.new(
       Model.ActivitiesCount,
