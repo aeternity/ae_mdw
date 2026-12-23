@@ -157,7 +157,7 @@ defmodule AeMdw.Db.StatsMutationTest do
     test "with all_cached? = false, computes stat counting state keys" do
       height = 100
       key_hash = <<height::256>>
-      mutation = StatsMutation.new(height, key_hash, 0, 0, 0, false, 123)
+      mutation = StatsMutation.new(height, key_hash, 1_000, 1_010, 0, false, 123)
 
       state =
         NullStore.new()
@@ -264,12 +264,33 @@ defmodule AeMdw.Db.StatsMutationTest do
           Model.expiration(index: {height + 100, "auction3.chain"})
         )
         |> Store.put(
-          Model.Origin,
-          Model.origin(index: {:contract_create_tx, :crypto.strong_rand_bytes(32), 1_002})
+          Model.RevOrigin,
+          Model.rev_origin(index: {{1_002, -1}, :contract_create_tx}, pubkey: <<1::256>>)
         )
         |> Store.put(
           Model.Origin,
-          Model.origin(index: {:contract_create_tx, :crypto.strong_rand_bytes(32), 1_003})
+          Model.origin(index: {:contract_create_tx, <<1::256>>}, txi_idx: {1_002, -1})
+        )
+        |> Store.put(
+          Model.RevOrigin,
+          Model.rev_origin(index: {{1_003, -1}, :spend_tx}, pubkey: <<2::256>>)
+        )
+        |> Store.put(
+          Model.RevOrigin,
+          Model.rev_origin(index: {{1_020, -1}, :contract_create_tx}, pubkey: <<3::256>>)
+        )
+        |> Store.put(
+          Model.Origin,
+          Model.origin(index: {:contract_create_tx, <<3::256>>}, txi_idx: {1_020, -1})
+        )
+        # created again later, so the origin points to that creation
+        |> Store.put(
+          Model.RevOrigin,
+          Model.rev_origin(index: {{1_004, -1}, :contract_create_tx}, pubkey: <<4::256>>)
+        )
+        |> Store.put(
+          Model.Origin,
+          Model.origin(index: {:contract_create_tx, <<4::256>>}, txi_idx: {1_030, -1})
         )
         |> State.new()
         |> ObjectKeys.recount_if_stale()
@@ -414,12 +435,20 @@ defmodule AeMdw.Db.StatsMutationTest do
         |> State.inc_stat(:names_activated, 4)
         |> State.inc_stat(:names_expired, 2)
         |> State.inc_stat(:names_revoked)
-        |> State.inc_stat(:contracts_created)
+        |> State.put(
+          Model.RevOrigin,
+          Model.rev_origin(index: {{5, 2}, :contract_call_tx}, pubkey: <<1::256>>)
+        )
+        |> State.put(
+          Model.Origin,
+          Model.origin(index: {:contract_call_tx, <<1::256>>}, txi_idx: {5, 2})
+        )
+        |> State.put(Model.Tx, Model.tx(index: 5))
         |> ObjectKeys.put(Model.ActiveName, Model.name(index: "a1.chain"))
         |> ObjectKeys.put(Model.ActiveName, Model.name(index: "a2.chain"))
         |> ObjectKeys.put(Model.InactiveOracle, Model.oracle(index: <<1::256>>))
 
-      mutation = StatsMutation.new(height, key_hash, 0, 0, 0, true, 123)
+      mutation = StatsMutation.new(height, key_hash, 5, 6, 0, true, 123)
 
       expected_delta =
         Model.delta_stat(

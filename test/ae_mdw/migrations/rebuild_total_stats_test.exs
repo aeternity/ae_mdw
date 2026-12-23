@@ -11,7 +11,7 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
 
   # priv/migrations isn't compiled in the test env
   unless Code.ensure_loaded?(RebuildTotalStats) do
-    Code.require_file("priv/migrations/20261120110000_rebuild_total_stats.ex")
+    Code.require_file("priv/migrations/20261120111000_rebuild_total_stats.ex")
   end
 
   # above any height another test writes
@@ -48,7 +48,7 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
         index: @height,
         block_reward: 10,
         dev_reward: 1,
-        contracts_created: 3,
+        contracts_created: 0,
         locked_in_auctions: 5,
         burned_in_auctions: 2,
         locked_in_channels: 7,
@@ -60,7 +60,7 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
         index: @height + 2,
         block_reward: 20,
         dev_reward: 2,
-        contracts_created: 1,
+        contracts_created: 4,
         locked_in_auctions: -3,
         burned_in_auctions: 4,
         locked_in_channels: 0,
@@ -100,7 +100,26 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
       # the bid at @height of the auction that activates a1 at @height + 2
       Model.tx(index: @txi, id: <<@txi::256>>, block_index: {@height, 0}),
       # a claim without auction
-      Model.tx(index: @txi + 1, id: <<@txi + 1::256>>, block_index: {@height + 1, 0})
+      Model.tx(index: @txi + 1, id: <<@txi + 1::256>>, block_index: {@height + 1, 0}),
+      Model.tx(index: @txi + 2, id: <<@txi + 2::256>>, block_index: {@height + 2, 0})
+    ]
+
+    # 3 contracts created at @height, 1 at @height + 2 and a spend at @height + 1
+    rev_origins = [
+      Model.rev_origin(index: {{@txi, -1}, :contract_create_tx}, pubkey: <<1::256>>),
+      Model.rev_origin(index: {{@txi, 0}, :contract_call_tx}, pubkey: <<2::256>>),
+      Model.rev_origin(index: {{@txi, 1}, :ga_attach_tx}, pubkey: <<3::256>>),
+      Model.rev_origin(index: {{@txi + 1, -1}, :spend_tx}, pubkey: <<4::256>>),
+      Model.rev_origin(index: {{@txi + 2, -1}, :contract_create_tx}, pubkey: <<5::256>>),
+      # the same contract created again at @txi + 2
+      Model.rev_origin(index: {{@txi + 1, 5}, :contract_create_tx}, pubkey: <<5::256>>)
+    ]
+
+    origins = [
+      Model.origin(index: {:contract_create_tx, <<1::256>>}, txi_idx: {@txi, -1}),
+      Model.origin(index: {:contract_call_tx, <<2::256>>}, txi_idx: {@txi, 0}),
+      Model.origin(index: {:ga_attach_tx, <<3::256>>}, txi_idx: {@txi, 1}),
+      Model.origin(index: {:contract_create_tx, <<5::256>>}, txi_idx: {@txi + 2, -1})
     ]
 
     claims = [
@@ -117,6 +136,8 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
     Enum.each(previous_names, &Database.dirty_write(Model.PreviousName, &1))
     Enum.each(oracles, fn {table, oracle} -> Database.dirty_write(table, oracle) end)
     Enum.each(txs, &Database.dirty_write(Model.Tx, &1))
+    Enum.each(rev_origins, &Database.dirty_write(Model.RevOrigin, &1))
+    Enum.each(origins, &Database.dirty_write(Model.Origin, &1))
     Enum.each(claims, &Database.dirty_write(Model.NameClaim, &1))
     Database.dirty_write(Model.AuctionBid, open_auction)
 
@@ -138,6 +159,14 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
       end)
 
       Enum.each(txs, &Database.dirty_delete(Model.Tx, Model.tx(&1, :index)))
+
+      Enum.each(
+        rev_origins,
+        &Database.dirty_delete(Model.RevOrigin, Model.rev_origin(&1, :index))
+      )
+
+      Enum.each(origins, &Database.dirty_delete(Model.Origin, Model.origin(&1, :index)))
+
       Enum.each(claims, &Database.dirty_delete(Model.NameClaim, Model.name_claim(&1, :index)))
       Database.dirty_delete(Model.AuctionBid, "a2")
     end)
@@ -181,6 +210,22 @@ defmodule AeMdw.Migrations.RebuildTotalStatsTest do
              locked_in_channels: 0,
              open_channels: -2
            } = added(state, @height + 2)
+  end
+
+  test "counts the contracts created in the delta stats from the origins" do
+    assert {:ok, _count} = RebuildTotalStats.run(State.new(), false)
+
+    state = State.new()
+
+    created =
+      for height <- [@height, @height + 2] do
+        Model.delta_stat(contracts_created: created) =
+          State.fetch!(state, Model.DeltaStat, height)
+
+        created
+      end
+
+    assert [3, 1] == created
   end
 
   test "replays the names, oracles and auctions in progress" do

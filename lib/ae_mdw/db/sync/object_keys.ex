@@ -8,15 +8,12 @@ defmodule AeMdw.Db.Sync.ObjectKeys do
   """
 
   alias AeMdw.Blocks
-  alias AeMdw.Collection
   alias AeMdw.Db.Model
   alias AeMdw.Db.State
   alias AeMdw.Log
   alias AeMdw.Node.Db
   alias AeMdw.Sync.SyncingQueue
   alias AeMdw.Txs
-
-  import AeMdw.Util, only: [max_256bit_bin: 0, max_int: 0]
 
   require Model
 
@@ -121,21 +118,6 @@ defmodule AeMdw.Db.Sync.ObjectKeys do
     end
   end
 
-  @spec count_contracts(State.t()) :: non_neg_integer()
-  def count_contracts(state) do
-    memory_only_keys =
-      if State.has_memory_store?(state) do
-        state
-        |> State.without_fallback()
-        |> stream_origin_pubkeys()
-        |> Enum.count()
-      else
-        0
-      end
-
-    memory_only_keys + db_contracts_count()
-  end
-
   defp update_count(state, table, delta) do
     count_key = Map.fetch!(@count_keys, table)
 
@@ -159,28 +141,4 @@ defmodule AeMdw.Db.Sync.ObjectKeys do
   end
 
   defp counted_at(height, next_txi), do: {height, next_txi, @counted_keys}
-
-  defp db_contracts_count() do
-    db_state = State.new()
-
-    case State.prev(db_state, Model.TotalStat, nil) do
-      {:ok, last_gen} ->
-        m_total_stat = State.fetch!(db_state, Model.TotalStat, last_gen)
-
-        Model.total_stat(m_total_stat, :contracts)
-
-      :none ->
-        0
-    end
-  end
-
-  defp stream_origin_pubkeys(state) do
-    [:contract_create_tx, :contract_call_tx, :ga_attach_tx]
-    |> Enum.map(fn tx_type ->
-      key_boundary = {{tx_type, <<>>, 0}, {tx_type, max_256bit_bin(), max_int()}}
-      Collection.stream(state, Model.Origin, :forward, key_boundary, nil)
-    end)
-    |> Collection.merge(:forward)
-    |> Stream.map(fn {_type, pubkey, _txi} -> pubkey end)
-  end
 end

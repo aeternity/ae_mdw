@@ -24,6 +24,8 @@ defmodule AeMdw.Db.StatsMutation do
   @derive AeMdw.Db.Mutation
   defstruct [:height, :key_hash, :from_txi, :next_txi, :tps, :all_cached?, :time]
 
+  @contract_origin_types [:contract_create_tx, :contract_call_tx, :ga_attach_tx]
+
   @typep txi() :: Txs.txi()
 
   @type t() :: %__MODULE__{
@@ -98,7 +100,7 @@ defmodule AeMdw.Db.StatsMutation do
   # Private functions
   #
   @spec make_delta_stat(State.t(), Blocks.height(), txi(), txi(), boolean()) :: Model.delta_stat()
-  defp make_delta_stat(state, height, _from_txi, _next_txi, true = _all_cached?) do
+  defp make_delta_stat(state, height, from_txi, next_txi, true = _all_cached?) do
     Model.delta_stat(
       index: height,
       auctions_started: get(state, :auctions_started, 0),
@@ -107,7 +109,7 @@ defmodule AeMdw.Db.StatsMutation do
       names_revoked: get(state, :names_revoked, 0),
       oracles_registered: get(state, :oracles_registered, 0),
       oracles_expired: get(state, :oracles_expired, 0),
-      contracts_created: get(state, :contracts_created, 0),
+      contracts_created: contracts_created(state, from_txi, next_txi),
       block_reward: get(state, :block_reward, 0),
       dev_reward: get(state, :dev_reward, 0),
       locked_in_auctions: get(state, :locked_in_auctions, 0),
@@ -124,7 +126,6 @@ defmodule AeMdw.Db.StatsMutation do
       active_auctions: prev_active_auctions,
       active_names: prev_active_names,
       active_oracles: prev_active_oracles,
-      contracts: prev_contracts,
       accounts: prev_accounts
     ) =
       state
@@ -156,8 +157,6 @@ defmodule AeMdw.Db.StatsMutation do
         end
       end)
 
-    all_contracts_count = ObjectKeys.count_contracts(state)
-
     oracles_expired_count =
       state
       |> Oracle.list_expired_at(height)
@@ -182,7 +181,7 @@ defmodule AeMdw.Db.StatsMutation do
       names_revoked: length(height_revoked_names),
       oracles_registered: max(0, current_active_oracles - prev_active_oracles),
       oracles_expired: oracles_expired_count,
-      contracts_created: max(0, all_contracts_count - prev_contracts),
+      contracts_created: contracts_created(state, from_txi, next_txi),
       block_reward: current_block_reward,
       dev_reward: current_dev_reward,
       locked_in_auctions: locked_in_auctions,
@@ -192,6 +191,25 @@ defmodule AeMdw.Db.StatsMutation do
       locked_in_channels: locked_in_channels,
       accounts: max(0, current_accounts - prev_accounts)
     )
+  end
+
+  # counted from the origins, as they don't depend on how the generation was synced
+  defp contracts_created(state, from_txi, next_txi) do
+    key_boundary = {{{from_txi, -1}, -1}, {{next_txi - 1, Util.max_int()}, nil}}
+
+    state
+    |> Collection.stream(Model.RevOrigin, :forward, key_boundary, nil)
+    |> Enum.count(fn {txi_idx, tx_type} = rev_origin_key ->
+      with true <- tx_type in @contract_origin_types,
+           Model.rev_origin(pubkey: pubkey) <-
+             State.fetch!(state, Model.RevOrigin, rev_origin_key),
+           {:ok, Model.origin(txi_idx: ^txi_idx)} <-
+             State.get(state, Model.Origin, {tx_type, pubkey}) do
+        true
+      else
+        _not_a_creation -> false
+      end
+    end)
   end
 
   @spec make_total_stat(State.t(), Blocks.height(), Model.delta_stat()) :: Model.total_stat()
